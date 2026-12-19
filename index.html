@@ -9,48 +9,72 @@
 <meta name="apple-mobile-web-app-title" content="時計">
 <meta name="theme-color" content="#000000">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- Free stand-ins for Apple's SF Pro / SF Pro Rounded (which may not be served on the web):
+     Inter for the UI and the clocks, Nunito for the rounded floating digits -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&family=Nunito:wght@600..1000&display=swap">
 <title>スタンバイ時計</title>
 <style>
   :root {
     --fg: #f5f5f5;
     --sub: rgba(245, 245, 245, 0.55);
-    --bg: #000;
+    --bgc: #000;
+    --accent: #ff8c42;
     --panel: rgba(28, 28, 30, 0.94);
     --line: rgba(255, 255, 255, 0.12);
-    --accent: #0a84ff;
+    --ui: #0a84ff;
+    --sans: Inter, -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Helvetica Neue", sans-serif;
+    --round: Nunito, "Zen Maru Gothic", ui-rounded, "Hiragino Maru Gothic ProN", sans-serif;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
     height: 100%;
-    background: var(--bg);
+    background: #000;
     color: var(--fg);
-    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Helvetica Neue", sans-serif;
+    font-family: var(--sans);
     overflow: hidden;
     -webkit-user-select: none;
     user-select: none;
     -webkit-tap-highlight-color: transparent;
   }
-  #stage {
-    position: fixed;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: opacity 1.5s ease, padding-right 0.4s ease;
-  }
   /* Width the clock may use: whole screen, or the part left of the settings panel */
-  body { --avail: 100vw; }
+  body { --panel-space: 0px; --avail: 100vw; }
   body.panel-open {
     --panel-space: calc(min(360px, 100vw - 32px) + 32px + env(safe-area-inset-right));
     --avail: calc(100vw - var(--panel-space));
   }
-  body.panel-open #stage { padding-right: var(--panel-space); }
-  #clock {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    transition: transform 3s ease;
+  #stage {
+    position: fixed;
+    inset: 0;
+    touch-action: none;
+    transition: opacity 1.5s ease, background 0.6s ease;
   }
+  .hidden { display: none !important; }
+
+  /* ---------- Views (one per clock style) ---------- */
+  .view {
+    position: absolute;
+    top: 0; bottom: 0; left: 0;
+    right: var(--panel-space);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    visibility: hidden;
+    transform: scale(0.97);
+    transition: opacity 0.5s ease, transform 0.5s ease, visibility 0s linear 0.5s, right 0.4s ease;
+  }
+  .view.on {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition: opacity 0.5s ease, transform 0.5s ease, right 0.4s ease;
+  }
+  .drift { transition: transform 3s ease; }
+
+  /* Digital */
+  #clock { display: flex; flex-direction: column; align-items: center; }
   #time {
     font-weight: 200;
     font-size: min(calc(var(--avail) * 0.3), 62vh);
@@ -67,7 +91,7 @@
   @keyframes blink { 50% { opacity: 0.25; } }
   #ampm { font-size: 0.18em; font-weight: 400; margin-left: 0.25em; color: var(--sub); }
   #sec { font-size: 0.3em; font-weight: 300; margin-left: 0.15em; color: var(--sub); }
-  #date {
+  #date, .subdate {
     margin-top: min(2vw, 3vh);
     font-size: min(calc(var(--avail) * 0.042), 7vh);
     transition: font-size 0.4s ease;
@@ -75,19 +99,138 @@
     color: var(--sub);
     letter-spacing: 0.04em;
   }
-  .hidden { display: none !important; }
 
+  /* Analog */
+  #dial { width: min(calc(var(--avail) * 0.8), 88vh); height: min(calc(var(--avail) * 0.8), 88vh); overflow: visible; }
+  #dial .face { fill: var(--fg); fill-opacity: 0.05; stroke: var(--fg); stroke-opacity: 0.12; stroke-width: 0.6; }
+  #dial .tick { stroke: var(--fg); stroke-opacity: 0.35; stroke-width: 0.7; stroke-linecap: round; }
+  #dial .tick.major { stroke-opacity: 0.9; stroke-width: 1.8; }
+  #dial .num { fill: var(--fg); font-family: var(--sans); font-size: 13px; font-weight: 500; text-anchor: middle; dominant-baseline: central; }
+  #dial .datewin rect { fill: var(--fg); fill-opacity: 0.1; }
+  #dial .datewin text { fill: var(--fg); font-family: var(--sans); font-size: 8.5px; font-weight: 600; text-anchor: middle; dominant-baseline: central; letter-spacing: 0.04em; }
+  #dial .datewin .wd { fill: var(--accent); }
+  .hand { transform-origin: 100px 100px; }
+  .hand.tock { transition: transform 0.25s cubic-bezier(0.3, 1.8, 0.5, 1); }
+  .hand line { stroke-linecap: round; }
+  #hHour line, #hMin line { stroke: var(--fg); }
+  #hSec line { stroke: var(--accent); stroke-width: 1.4; }
+  .pin-a { fill: var(--accent); }
+  .pin-b { fill: var(--bgc); }
+
+  /* Floating */
+  .floatwrap { display: flex; flex-direction: column; align-items: center; }
+  #float {
+    display: flex;
+    align-items: center;
+    font-family: var(--round);
+    font-weight: 900;
+    font-size: min(calc(var(--avail) * 0.27), 64vh);
+    line-height: 1;
+    transition: font-size 0.4s ease;
+  }
+  .fd {
+    display: inline-block;
+    width: 0.64em;
+    text-align: center;
+    color: var(--c);
+    font-variant-numeric: tabular-nums;
+    animation: bob var(--dur) ease-in-out var(--del) infinite alternate;
+  }
+  .fgap { display: inline-block; width: 0.16em; }
+  @keyframes bob {
+    from { transform: translateY(-4%) rotate(-3deg); }
+    to   { transform: translateY(4%) rotate(3deg); }
+  }
+  body.night .fd { color: var(--fg) !important; }
+
+  /* Solar */
+  #sky { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .solar-info {
+    position: absolute;
+    left: max(5vw, env(safe-area-inset-left));
+    top: max(5vh, env(safe-area-inset-top));
+    color: #fff;
+    text-shadow: 0 1px 12px rgba(0, 0, 0, 0.25);
+  }
+  body.night .solar-info, body.night .solar-foot { color: var(--fg); text-shadow: none; }
+  #solTime {
+    font-size: min(calc(var(--avail) * 0.13), 24vh);
+    font-weight: 300;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  #solTime small { font-size: 0.25em; font-weight: 500; margin-left: 0.2em; opacity: 0.7; }
+  #solDate { font-size: min(calc(var(--avail) * 0.028), 4.5vh); font-weight: 400; opacity: 0.75; margin-top: 0.4em; }
+  .solar-foot {
+    position: absolute;
+    left: max(5vw, env(safe-area-inset-left));
+    right: 5vw;
+    bottom: max(4vh, env(safe-area-inset-bottom));
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4em 2.2em;
+    color: rgba(255, 255, 255, 0.85);
+    font-size: min(calc(var(--avail) * 0.022), 3.6vh);
+  }
+  .solar-foot span { opacity: 0.7; }
+  .solar-foot b { font-weight: 600; font-variant-numeric: tabular-nums; margin-left: 0.35em; opacity: 1; }
+
+  /* World clock */
+  #world {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 5vh min(calc(var(--avail) * 0.05), 6vh);
+    --mini: min(calc(var(--avail) * 0.17), 34vh);
+    padding: 0 4vw;
+  }
+  body.portrait #world { --mini: min(calc(var(--avail) * 0.32), 22vh); }
+  .city { width: var(--mini); display: flex; flex-direction: column; align-items: center; text-align: center; }
+  .city svg { width: var(--mini); height: var(--mini); }
+  .mface { fill: var(--fg); fill-opacity: 0.1; }
+  .city.day .mface { fill-opacity: 1; }
+  .mtick { stroke: var(--fg); stroke-opacity: 0.6; stroke-width: 2; stroke-linecap: round; }
+  .city.day .mtick { stroke: var(--bgc); stroke-opacity: 0.55; }
+  .mhand { stroke: var(--fg); stroke-linecap: round; transform-origin: 50px 50px; }
+  .city.day .mhand { stroke: var(--bgc); }
+  .msec { stroke: var(--accent); stroke-width: 1.2; stroke-linecap: round; transform-origin: 50px 50px; }
+  .mpin { fill: var(--accent); }
+  .cname { margin-top: 0.8em; font-size: calc(var(--mini) * 0.14); font-weight: 600; white-space: nowrap; }
+  .ctime { font-size: calc(var(--mini) * 0.2); font-weight: 300; font-variant-numeric: tabular-nums; margin-top: 0.1em; white-space: nowrap; }
+  .ctime small { font-size: 0.5em; font-weight: 500; margin-left: 0.2em; color: var(--sub); }
+  .cdiff { font-size: calc(var(--mini) * 0.105); color: var(--sub); margin-top: 0.2em; white-space: nowrap; }
+
+  /* Page dots */
+  #dots {
+    position: fixed;
+    left: 0;
+    right: var(--panel-space);
+    bottom: max(14px, env(safe-area-inset-bottom));
+    display: flex;
+    justify-content: center;
+    gap: 9px;
+    opacity: 0;
+    transition: opacity 0.6s ease, right 0.4s ease;
+    pointer-events: none;
+  }
+  #dots.show { opacity: 1; }
+  #dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, 0.3); }
+  #dots i.on { background: rgba(255, 255, 255, 0.9); }
+
+  body.v-solar #hint { bottom: auto; top: max(16px, env(safe-area-inset-top)); }
   #hint {
     position: fixed;
-    bottom: max(16px, env(safe-area-inset-bottom));
+    bottom: max(36px, calc(env(safe-area-inset-bottom) + 22px));
     left: 0; right: 0;
     text-align: center;
     font-size: 14px;
-    color: rgba(255,255,255,0.35);
+    color: rgba(255,255,255,0.4);
     transition: opacity 1s;
     pointer-events: none;
   }
 
+  /* ---------- Settings panel ---------- */
   #panel {
     position: fixed;
     right: max(16px, env(safe-area-inset-right));
@@ -118,8 +261,8 @@
     gap: 12px;
   }
   .row:last-child { border-bottom: none; }
-  .row input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); }
-  .row input[type=range] { flex: 1; max-width: 170px; accent-color: var(--accent); }
+  .row input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ui); }
+  .row input[type=range] { flex: 1; max-width: 170px; accent-color: var(--ui); }
   .row select, .row input[type=time] {
     background: rgba(255,255,255,0.08);
     color: #f5f5f5;
@@ -127,7 +270,17 @@
     border-radius: 8px;
     padding: 6px 8px;
     font-size: 15px;
+    max-width: 190px;
   }
+  .note { font-size: 12px; color: rgba(255,255,255,0.45); }
+  .styles { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; padding: 4px 0 8px; }
+  .style {
+    background: rgba(255,255,255,0.06); border: 2px solid transparent; border-radius: 12px;
+    padding: 8px 2px 6px; text-align: center; cursor: pointer; color: #f5f5f5; font: inherit;
+  }
+  .style.on { border-color: var(--ui); background: rgba(10,132,255,0.15); }
+  .style svg { width: 40px; height: 28px; display: block; margin: 0 auto 4px; }
+  .style small { font-size: 11px; display: block; white-space: nowrap; }
   .swatches { display: flex; flex-wrap: wrap; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
   .swatch {
     width: 34px; height: 34px; border-radius: 50%;
@@ -154,24 +307,23 @@
   .btns .sub-btn { margin-top: 0; padding: 10px 4px; font-size: 13px; }
   .font {
     background: rgba(255,255,255,0.06); border: 2px solid transparent; border-radius: 10px;
-    padding: 8px 6px 6px; text-align: center; cursor: pointer; color: #f5f5f5;
+    text-align: center; cursor: pointer; color: #f5f5f5; min-width: 0; padding: 6px 2px 4px;
   }
-  .font.on { border-color: var(--accent); background: rgba(10,132,255,0.15); }
-  .font { min-width: 0; padding: 6px 2px 4px; }
+  .font.on { border-color: var(--ui); background: rgba(10,132,255,0.15); }
   .font b { display: block; font-size: 20px; font-weight: 400; line-height: 1.3; white-space: nowrap; overflow: hidden; }
   .font small {
     display: block; font-size: 10px; color: rgba(255,255,255,0.5); margin-top: 2px;
-    font-family: -apple-system, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    font-family: var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   #close {
     width: 100%; margin-top: 14px; padding: 12px;
     border: none; border-radius: 10px;
-    background: var(--accent); color: #fff; font-size: 16px; font-weight: 600;
+    background: var(--ui); color: #fff; font-size: 16px; font-weight: 600; font-family: inherit;
   }
   #update, .sub-btn {
     width: 100%; margin-top: 8px; padding: 10px;
     border: 1px solid var(--line); border-radius: 10px;
-    background: rgba(255,255,255,0.08); color: #f5f5f5; font-size: 15px;
+    background: rgba(255,255,255,0.08); color: #f5f5f5; font-size: 15px; font-family: inherit;
   }
   #version { font-size: 12px; color: rgba(255,255,255,0.35); margin-top: 4px; padding-bottom: 4px; }
   #status { font-size: 12px; color: rgba(255,255,255,0.45); margin-top: 10px; line-height: 1.5; }
@@ -179,39 +331,117 @@
 </head>
 <body>
 <div id="stage">
-  <div id="clock">
-    <div id="time"><span id="hh">00</span><span class="colon" id="colon">:</span><span id="mm">00</span><span id="sec">00</span><span id="ampm">AM</span></div>
-    <div id="date"></div>
-  </div>
+  <!-- Big digital -->
+  <section class="view" data-view="digital">
+    <div id="clock" class="drift">
+      <div id="time"><span id="hh">00</span><span class="colon" id="colon">:</span><span id="mm">00</span><span id="sec">00</span><span id="ampm">AM</span></div>
+      <div id="date"></div>
+    </div>
+  </section>
+
+  <!-- Analog -->
+  <section class="view" data-view="analog">
+    <svg id="dial" class="drift" viewBox="0 0 200 200">
+      <circle class="face" cx="100" cy="100" r="98"/>
+      <g id="ticks"></g>
+      <g id="nums"></g>
+      <g class="datewin" id="dateWin">
+        <rect x="121" y="92" width="34" height="16" rx="4"/>
+        <text x="131" y="100.5" class="wd" id="dwWeek"></text>
+        <text x="146" y="100.5" id="dwDay"></text>
+      </g>
+      <g class="hand" id="hHour"><line x1="100" y1="110" x2="100" y2="52" stroke-width="6.5"/></g>
+      <g class="hand" id="hMin"><line x1="100" y1="112" x2="100" y2="22" stroke-width="4.2"/></g>
+      <g class="hand" id="hSec"><line x1="100" y1="122" x2="100" y2="14"/></g>
+      <circle class="pin-a" cx="100" cy="100" r="4"/>
+      <circle class="pin-b" cx="100" cy="100" r="1.5"/>
+    </svg>
+  </section>
+
+  <!-- Floating -->
+  <section class="view" data-view="floating">
+    <div class="floatwrap drift">
+      <div id="float"></div>
+      <div class="subdate" id="floatDate"></div>
+    </div>
+  </section>
+
+  <!-- Solar -->
+  <section class="view" data-view="solar">
+    <canvas id="sky"></canvas>
+    <div class="solar-info drift">
+      <div id="solTime"></div>
+      <div id="solDate"></div>
+    </div>
+    <div class="solar-foot drift">
+      <span>日の出<b id="sunrise">--:--</b></span>
+      <span>日の入<b id="sunset">--:--</b></span>
+      <span>昼の長さ<b id="daylen">--</b></span>
+      <span id="solPlace"></span>
+    </div>
+  </section>
+
+  <!-- World clock -->
+  <section class="view" data-view="world">
+    <div id="world" class="drift"></div>
+  </section>
 </div>
-<div id="hint">タップで設定</div>
+<div id="dots"></div>
+<div id="hint">タップで設定 ・ 左右にスワイプで時計を切り替え</div>
 
 <div id="panel" class="hidden">
+  <h2>時計のスタイル</h2>
+  <div class="styles" id="styles"></div>
+
   <h2>表示</h2>
   <div class="row"><label for="o24">24時間表示</label><input type="checkbox" id="o24"></div>
-  <div class="row"><label for="oSec">秒を表示</label><input type="checkbox" id="oSec"></div>
-  <div class="row"><label for="oBlink">コロンを点滅</label><input type="checkbox" id="oBlink"></div>
-  <div class="row"><label for="oDate">日付を表示</label><input type="checkbox" id="oDate"></div>
-  <div class="row"><label for="oDateStyle">日付の形式</label>
+  <div class="row" data-views="digital,analog,world"><label for="oSec">秒を表示</label><input type="checkbox" id="oSec"></div>
+  <div class="row" data-views="digital"><label for="oBlink">コロンを点滅</label><input type="checkbox" id="oBlink"></div>
+  <div class="row" data-views="digital,analog,floating,solar"><label for="oDate">日付を表示</label><input type="checkbox" id="oDate"></div>
+  <div class="row" data-views="digital,floating,solar"><label for="oDateStyle">日付の形式</label>
     <select id="oDateStyle"><option value="ja">11月9日</option><option value="slash">11/09</option></select>
   </div>
-  <div class="row"><label for="oYear">年も表示</label><input type="checkbox" id="oYear"></div>
-  <div class="row"><label for="oDrift">焼き付き防止<br><small style="color:rgba(255,255,255,0.45);font-size:12px">1分ごとに位置を少しずらす</small></label><input type="checkbox" id="oDrift"></div>
-  <div class="row"><label for="oWeight">数字の太さ</label>
+  <div class="row" data-views="digital,floating,solar"><label for="oYear">年も表示</label><input type="checkbox" id="oYear"></div>
+  <div class="row" data-views="digital"><label for="oWeight">数字の太さ</label>
     <select id="oWeight"><option value="100">極細</option><option value="200">細</option><option value="400">標準</option><option value="600">太</option></select>
   </div>
-  <h2>フォント</h2>
-  <div class="fonts" id="fonts"></div>
-  <button id="randomFont" class="sub-btn">🎲 フォントをランダムに</button>
-  <h2>文字色</h2>
-  <div class="swatches" id="swatches"></div>
-  <h2>背景色</h2>
-  <div class="swatches" id="bgSwatches"></div>
-  <h2>色をランダムに</h2>
-  <div class="btns">
-    <button class="sub-btn" data-mode="dark">🌙 暗い背景</button>
-    <button class="sub-btn" data-mode="light">☀️ 明るい背景</button>
-    <button class="sub-btn" data-mode="any">🎲 おまかせ</button>
+  <div class="row" data-views="analog"><label for="oNums">文字盤の数字</label><input type="checkbox" id="oNums"></div>
+  <div class="row" data-views="floating"><label for="oTheme">配色</label>
+    <select id="oTheme"></select>
+  </div>
+  <div class="row"><label for="oDrift">焼き付き防止<br><span class="note">1分ごとに位置を少しずらす</span></label><input type="checkbox" id="oDrift"></div>
+
+  <div data-views="solar">
+    <h2>ソーラーの場所</h2>
+    <div class="row"><label for="oPlace">場所</label><select id="oPlace"></select></div>
+    <button id="locate" class="sub-btn">📍 現在地を使う</button>
+  </div>
+
+  <div data-views="world">
+    <h2>ワールドクロックの都市</h2>
+    <div id="citySlots"></div>
+  </div>
+
+  <div data-views="digital">
+    <h2>フォント</h2>
+    <div class="fonts" id="fonts"></div>
+    <button id="randomFont" class="sub-btn">🎲 フォントをランダムに</button>
+  </div>
+  <div data-views="digital,analog,floating,world">
+    <h2>文字色</h2>
+    <div class="swatches" id="swatches"></div>
+  </div>
+  <h2>アクセント色<span class="note">（秒針など）</span></h2>
+  <div class="swatches" id="accentSwatches"></div>
+  <div data-views="digital,analog,floating,world">
+    <h2>背景色</h2>
+    <div class="swatches" id="bgSwatches"></div>
+    <h2>色をランダムに</h2>
+    <div class="btns">
+      <button class="sub-btn" data-mode="dark">🌙 暗い背景</button>
+      <button class="sub-btn" data-mode="light">☀️ 明るい背景</button>
+      <button class="sub-btn" data-mode="any">🎲 おまかせ</button>
+    </div>
   </div>
   <h2>画面</h2>
   <div class="row"><label for="oBright">明るさ</label><input type="range" id="oBright" min="10" max="100"></div>
@@ -248,9 +478,54 @@
     '#fde2e4', '#fbcfe8', '#f3e8ff', '#ede9fe', '#dbeafe', '#e0f2fe', '#d1fae5', '#e2f0cb',
     '#ecfccb', '#cfe8e3'
   ];
+  const ACCENTS = ['#ff8c42', '#ff5a5f', '#ffd23f', '#3ddc97', '#4cc9f0', '#7b8cff', '#c77dff', '#f5f5f5'];
   const COLORS = [LIGHT_INKS, DARK_INKS];
   const BGS = [DARK_BGS, LIGHT_BGS];
-  // Fonts: [label, CSS font-family, Google Fonts spec (only for web fonts)]
+
+  // Clock styles, in swipe order: [id, label, panel icon]
+  const VIEWS = [
+    ['digital', 'デジタル', '<text x="20" y="20" text-anchor="middle" font-size="15" font-weight="300" fill="currentColor">10:09</text>'],
+    ['analog', 'アナログ', '<circle cx="20" cy="14" r="12" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M20 14V6M20 14l6 3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'],
+    ['floating', 'フローティング', '<g font-family="Nunito,sans-serif" font-weight="900" font-size="15"><text x="4" y="19" fill="#ffb4a2" transform="rotate(-8 8 14)">1</text><text x="13" y="21" fill="#ffd27f">0</text><text x="23" y="18" fill="#9ad9c3" transform="rotate(6 27 13)">0</text><text x="32" y="20" fill="#a9c7ff">9</text></g>'],
+    ['solar', 'ソーラー', '<path d="M2 20h36" stroke="currentColor" stroke-opacity=".4"/><path d="M4 20C12 2 28 2 36 20" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="14" cy="9" r="3.2" fill="#ffd86b"/>'],
+    ['world', 'ワールド', '<circle cx="10" cy="14" r="7" fill="currentColor"/><circle cx="30" cy="14" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/>'],
+  ];
+  const VIEW_IDS = VIEWS.map(v => v[0]);
+
+  // Cities for the world clock and the solar view. Keep `tz` unique — it is the saved key.
+  const CITIES = [
+    ['東京', 'Asia/Tokyo', 35.68, 139.69], ['大阪', 'Asia/Tokyo#osaka', 34.69, 135.50],
+    ['札幌', 'Asia/Tokyo#sapporo', 43.06, 141.35], ['那覇', 'Asia/Tokyo#naha', 26.21, 127.68],
+    ['ソウル', 'Asia/Seoul', 37.57, 126.98], ['北京', 'Asia/Shanghai', 39.90, 116.40],
+    ['台北', 'Asia/Taipei', 25.03, 121.57], ['香港', 'Asia/Hong_Kong', 22.32, 114.17],
+    ['バンコク', 'Asia/Bangkok', 13.76, 100.50], ['シンガポール', 'Asia/Singapore', 1.35, 103.82],
+    ['デリー', 'Asia/Kolkata', 28.61, 77.21], ['ドバイ', 'Asia/Dubai', 25.20, 55.27],
+    ['モスクワ', 'Europe/Moscow', 55.76, 37.62], ['イスタンブール', 'Europe/Istanbul', 41.01, 28.98],
+    ['カイロ', 'Africa/Cairo', 30.04, 31.24], ['ヨハネスブルグ', 'Africa/Johannesburg', -26.20, 28.05],
+    ['ベルリン', 'Europe/Berlin', 52.52, 13.40], ['パリ', 'Europe/Paris', 48.86, 2.35],
+    ['ローマ', 'Europe/Rome', 41.90, 12.50], ['マドリード', 'Europe/Madrid', 40.42, -3.70],
+    ['ロンドン', 'Europe/London', 51.51, -0.13], ['レイキャビク', 'Atlantic/Reykjavik', 64.15, -21.94],
+    ['サンパウロ', 'America/Sao_Paulo', -23.55, -46.63], ['ニューヨーク', 'America/New_York', 40.71, -74.01],
+    ['トロント', 'America/Toronto', 43.65, -79.38], ['シカゴ', 'America/Chicago', 41.88, -87.63],
+    ['メキシコシティ', 'America/Mexico_City', 19.43, -99.13], ['デンバー', 'America/Denver', 39.74, -104.99],
+    ['ロサンゼルス', 'America/Los_Angeles', 34.05, -118.24], ['バンクーバー', 'America/Vancouver', 49.28, -123.12],
+    ['アンカレッジ', 'America/Anchorage', 61.22, -149.90], ['ホノルル', 'Pacific/Honolulu', 21.31, -157.86],
+    ['シドニー', 'Australia/Sydney', -33.87, 151.21], ['オークランド', 'Pacific/Auckland', -36.85, 174.76],
+  ];
+  const cityBy = key => CITIES.find(c => c[1] === key);
+  const zoneOf = key => key.split('#')[0];
+
+  // Floating digit color themes (one color per digit)
+  const THEMES = [
+    ['パステル', ['#ffb4a2', '#ffd27f', '#9ad9c3', '#a9c7ff', '#e0b8ff']],
+    ['ネオン', ['#ff4d8d', '#ffd23f', '#3ef0c8', '#5ab0ff', '#c77dff']],
+    ['夕焼け', ['#ff7a59', '#ffb259', '#ff5e8a', '#c77dff', '#ffd23f']],
+    ['海', ['#5ce1e6', '#4cc9f0', '#7aa2ff', '#9fe8c9', '#b8f2e6']],
+    ['森', ['#c5f27a', '#9fe8c9', '#ffd166', '#7fd36b', '#e2f0cb']],
+    ['文字色', null],
+  ];
+
+  // Fonts: [label, CSS font-family, Google Fonts spec (only for subset-loaded web fonts)]
   // Keep the order — the chosen font is saved by its position. Add new ones at the end.
   const FONTS = [
     ['システム', '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'],
@@ -318,7 +593,12 @@
     ['解星デコール', '"Kaisei Decol", serif', 'Kaisei+Decol'],
     ['油性マジック', '"Yusei Magic", sans-serif', 'Yusei+Magic'],
   ];
-  // Load all web fonts in one request, limited to the characters the clock shows
+
+  // Inter / Nunito are loaded in full by the <link> in <head> (also used by the UI), so no spec here
+  FONTS.push(['Inter', 'Inter, sans-serif'], ['Nunito', 'Nunito, sans-serif']);
+  const INTER = FONTS.findIndex(f => f[0] === 'Inter');
+
+  // Load the other web fonts in one request, limited to the characters the clock shows
   {
     const specs = FONTS.filter(f => f[2]).map(f => 'family=' + f[2]).join('&');
     const link = document.createElement('link');
@@ -328,33 +608,55 @@
     document.head.appendChild(link);
   }
   const DEFAULTS = {
+    view: 'digital',
     h24: true, sec: false, blink: true, date: true, weight: '200',
-    color: '#f5f5f5', bg: '#000000', bright: 100, font: 0,
+    color: '#f5f5f5', bg: '#000000', accent: '#ff8c42', bright: 100, font: INTER,
     night: true, nightFrom: '22:00', nightTo: '06:00',
     drift: false, // burn-in protection; off by default (most iPads are LCD)
     dateStyle: 'ja', // 'ja' = 11月9日 / 'slash' = 11/09
-    year: false
+    year: false,
+    nums: true, // analog numerals
+    theme: 0, // floating color theme
+    place: 'Asia/Tokyo', hereLat: null, hereLon: null, // solar: a city key, or 'here'
+    cities: ['Asia/Tokyo', 'Europe/London', 'America/New_York', 'Australia/Sydney'],
   };
-  // 'ja': 2026年11月9日（月）  'slash': 2026/11/09 Mon  (year only when s.year)
-  function formatDate(d) {
-    const y = d.getFullYear(), m = d.getMonth() + 1, day = d.getDate();
-    return s.dateStyle === 'slash'
-      ? (s.year ? `${y}/` : '') + `${pad(m)}/${pad(day)} ${WEEK_EN[d.getDay()]}`
-      : (s.year ? `${y}年` : '') + `${m}月${day}日（${WEEK[d.getDay()]}）`;
-  }
-  const WEEK_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const KEY = 'standby-clock-settings';
   // MAJOR.MINOR.PATCH — bump on every change so open clocks reload themselves
   //   MAJOR: big redesign / MINOR: new feature / PATCH: fix or small tweak
-  const VERSION = '1.6.1';
+  const VERSION = '2.0.0';
 
   let s = { ...DEFAULTS };
   try { Object.assign(s, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+  if (!VIEW_IDS.includes(s.view)) s.view = 'digital';
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} };
 
   const $ = id => document.getElementById(id);
   const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
+  const WEEK_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const pad = n => String(n).padStart(2, '0');
+  const SVGNS = 'http://www.w3.org/2000/svg';
+
+  // --- Time in any zone (tz undefined = this device) ---
+  const fmtCache = {};
+  function zoneNow(date, tz) {
+    if (!tz) return { y: date.getFullYear(), mo: date.getMonth() + 1, d: date.getDate(),
+      h: date.getHours(), m: date.getMinutes(), s: date.getSeconds(), wd: date.getDay() };
+    const f = fmtCache[tz] || (fmtCache[tz] = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23',
+      year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric', weekday: 'short' }));
+    const p = {};
+    for (const x of f.formatToParts(date)) p[x.type] = x.value;
+    return { y: +p.year, mo: +p.month, d: +p.day, h: +p.hour % 24, m: +p.minute, s: +p.second, wd: WEEK_EN.indexOf(p.weekday) };
+  }
+  // "9:41" + "AM", or "09:41" in 24h
+  function hm(h, m) {
+    return s.h24 ? { t: pad(h) + ':' + pad(m), ap: '' } : { t: (h % 12 || 12) + ':' + pad(m), ap: h < 12 ? 'AM' : 'PM' };
+  }
+  // 'ja': 2026年11月9日（月）  'slash': 2026/11/09 Mon  (year only when s.year)
+  function formatDate(z) {
+    return s.dateStyle === 'slash'
+      ? (s.year ? `${z.y}/` : '') + `${pad(z.mo)}/${pad(z.d)} ${WEEK_EN[z.wd]}`
+      : (s.year ? `${z.y}年` : '') + `${z.mo}月${z.d}日（${WEEK[z.wd]}）`;
+  }
 
   // --- Night mode ---
   const toMin = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
@@ -364,29 +666,42 @@
     const from = toMin(s.nightFrom), to = toMin(s.nightTo);
     return from <= to ? (cur >= from && cur < to) : (cur >= from || cur < to);
   }
+  let night = false;
 
-  // --- Render ---
+  // --- Style ---
   function applyStyle(now) {
-    const night = isNight(now);
-    document.documentElement.style.setProperty('--fg', night ? '#ff3b30' : s.color);
-    document.documentElement.style.setProperty('--sub', night ? 'rgba(255,59,48,0.6)' : hexA(s.color, 0.55));
+    night = isNight(now);
+    const root = document.documentElement.style;
+    root.setProperty('--fg', night ? '#ff3b30' : s.color);
+    root.setProperty('--sub', night ? 'rgba(255,59,48,0.6)' : hexA(s.color, 0.55));
+    root.setProperty('--accent', night ? '#ff3b30' : s.accent);
+    root.setProperty('--bgc', night ? '#000' : s.bg);
+    document.body.classList.toggle('night', night);
     $('stage').style.opacity = night ? Math.min(s.bright, 35) / 100 : s.bright / 100;
     // Background lives on the stage so the brightness slider dims it too; black at night
     $('stage').style.background = night ? '#000' : s.bg;
     $('time').style.fontWeight = s.weight;
-    $('clock').style.fontFamily = (FONTS[s.font] || FONTS[0])[1];
+    $('clock').style.fontFamily = (FONTS[s.font] || FONTS[INTER])[1];
     measureDigits();
     $('sec').classList.toggle('hidden', !s.sec);
     $('ampm').classList.toggle('hidden', s.h24);
     $('date').classList.toggle('hidden', !s.date);
+    $('floatDate').classList.toggle('hidden', !s.date);
+    $('solDate').classList.toggle('hidden', !s.date);
     $('colon').classList.toggle('blink', s.blink);
+    $('nums').style.display = s.nums ? '' : 'none';
+    $('dateWin').style.display = s.date ? '' : 'none';
+    $('hSec').style.display = s.sec ? '' : 'none';
+    document.querySelectorAll('.msec').forEach(e => e.style.display = s.sec ? '' : 'none');
+    paintFloat();
+    if (s.view === 'solar') drawSolar(now);
   }
   function hexA(hex, a) {
     const n = parseInt(hex.slice(1), 16);
     return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
   }
 
-  // --- Fixed-width digits ---
+  // ================= Digital =================
   // Most fonts draw "1" narrower than "0", so the centered clock would wobble every second.
   // Each digit gets its own box as wide as the widest digit of the current font.
   function setDigits(id, str) {
@@ -405,34 +720,325 @@
     probe.remove();
     if (fs && max) $('time').style.setProperty('--dw', (max / fs).toFixed(3) + 'em');
   }
-  // Re-measure once web fonts finish loading
   if (document.fonts) {
     document.fonts.ready.then(measureDigits);
     document.fonts.addEventListener && document.fonts.addEventListener('loadingdone', measureDigits);
   }
-
-  let timer = null, lastMin = -1;
-  function tick() {
-    const now = new Date();
+  function renderDigital(now) {
     let h = now.getHours();
     if (!s.h24) { $('ampm').textContent = h < 12 ? 'AM' : 'PM'; h = h % 12 || 12; }
     setDigits('hh', s.h24 ? pad(h) : String(h));
     setDigits('mm', pad(now.getMinutes()));
     setDigits('sec', pad(now.getSeconds()));
-    $('date').textContent = formatDate(now);
+    $('date').textContent = formatDate(zoneNow(now));
+  }
+
+  // ================= Analog =================
+  {
+    const ticks = $('ticks'), nums = $('nums');
+    for (let i = 0; i < 60; i++) {
+      const a = i * 6 * Math.PI / 180, major = i % 5 === 0;
+      const r1 = 93, r2 = major ? 84 : 89;
+      const l = document.createElementNS(SVGNS, 'line');
+      l.setAttribute('x1', 100 + r1 * Math.sin(a)); l.setAttribute('y1', 100 - r1 * Math.cos(a));
+      l.setAttribute('x2', 100 + r2 * Math.sin(a)); l.setAttribute('y2', 100 - r2 * Math.cos(a));
+      l.setAttribute('class', major ? 'tick major' : 'tick');
+      ticks.appendChild(l);
+    }
+    for (let n = 1; n <= 12; n++) {
+      if (n === 3) continue; // the date window sits there
+      const a = n * 30 * Math.PI / 180;
+      const t = document.createElementNS(SVGNS, 'text');
+      t.setAttribute('x', 100 + 72 * Math.sin(a)); t.setAttribute('y', 100 - 72 * Math.cos(a));
+      t.setAttribute('class', 'num'); t.textContent = n;
+      nums.appendChild(t);
+    }
+  }
+  // Rotate a hand; the springy "tock" transition only when moving forward (no spin-back at 0)
+  function turn(el, deg) {
+    const last = +(el.dataset.a || -1);
+    el.classList.toggle('tock', deg > last && deg - last < 30);
+    el.dataset.a = deg;
+    el.style.transform = `rotate(${deg}deg)`;
+  }
+  function renderAnalog(now) {
+    const z = zoneNow(now);
+    turn($('hSec'), z.s * 6);
+    turn($('hMin'), z.m * 6 + z.s * 0.1);
+    turn($('hHour'), (z.h % 12) * 30 + z.m * 0.5);
+    $('dwWeek').textContent = WEEK[z.wd];
+    $('dwDay').textContent = z.d;
+  }
+
+  // ================= Floating =================
+  // Digit spans are created once and only their text changes, so the bobbing never restarts
+  const floatEls = [];
+  {
+    const box = $('float');
+    for (let i = 0; i < 4; i++) {
+      if (i === 2) { const g = document.createElement('span'); g.className = 'fgap'; box.appendChild(g); }
+      const e = document.createElement('span');
+      e.className = 'fd';
+      e.style.setProperty('--dur', (5.2 + i * 1.3) + 's');
+      e.style.setProperty('--del', (-i * 1.7) + 's');
+      box.appendChild(e); floatEls.push(e);
+    }
+  }
+  function paintFloat() {
+    const pal = (THEMES[s.theme] || THEMES[0])[1];
+    floatEls.forEach((e, i) => e.style.setProperty('--c', pal ? pal[i % pal.length] : 'var(--fg)'));
+  }
+  function renderFloat(now) {
+    let h = now.getHours();
+    if (!s.h24) h = h % 12 || 12;
+    const str = (s.h24 ? pad(h) : String(h).padStart(2, ' ')) + pad(now.getMinutes());
+    floatEls.forEach((e, i) => {
+      const c = str[i] === ' ' ? '' : str[i];
+      if (e.textContent !== c) e.textContent = c;
+      e.style.display = c ? '' : 'none';
+    });
+    $('floatDate').textContent = formatDate(zoneNow(now));
+  }
+
+  // ================= Solar =================
+  // Sun altitude (degrees) at time t (ms) for a place — NOAA-style low-precision formulas
+  const RAD = Math.PI / 180;
+  function sunAlt(t, lat, lon) {
+    const d = t / 86400000 - 10957.5; // days since J2000.0
+    const g = (357.529 + 0.98560028 * d) * RAD;
+    const q = 280.459 + 0.98564736 * d;
+    const L = (q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * RAD;
+    const e = (23.439 - 0.00000036 * d) * RAD;
+    const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L));
+    const dec = Math.asin(Math.sin(e) * Math.sin(L));
+    const H = (280.46061837 + 360.98564736629 * d + lon) * RAD - ra;
+    return Math.asin(Math.sin(lat * RAD) * Math.sin(dec) + Math.cos(lat * RAD) * Math.cos(dec) * Math.cos(H)) / RAD;
+  }
+  function solarPlace() {
+    if (s.place === 'here' && s.hereLat != null) return { name: '現在地', tz: undefined, lat: s.hereLat, lon: s.hereLon };
+    const c = cityBy(s.place) || CITIES[0];
+    return { name: c[0], tz: zoneOf(c[1]), lat: c[2], lon: c[3] };
+  }
+  // Sky colors by sun altitude: [altitude, top, bottom]
+  const SKY = [
+    [-18, '#03040a', '#0a0f24'],
+    [-9, '#080c22', '#1d2452'],
+    [-3, '#1a2456', '#8a4f7d'],
+    [0, '#2b3f78', '#e3825f'],
+    [6, '#3567a3', '#f2b36d'],
+    [15, '#1f5fa8', '#86bfe8'],
+  ];
+  const mix = (a, b, t) => {
+    const x = parseInt(a.slice(1), 16), y = parseInt(b.slice(1), 16);
+    const c = [16, 8, 0].map(sh => Math.round((x >> sh & 255) + ((y >> sh & 255) - (x >> sh & 255)) * t));
+    return `rgb(${c.join(',')})`;
+  };
+  function skyAt(alt) {
+    if (alt <= SKY[0][0]) return [SKY[0][1], SKY[0][2]];
+    for (let i = 1; i < SKY.length; i++) {
+      if (alt <= SKY[i][0]) {
+        const [a0, t0, b0] = SKY[i - 1], [a1, t1, b1] = SKY[i], t = (alt - a0) / (a1 - a0);
+        return [mix(t0, t1, t), mix(b0, b1, t)];
+      }
+    }
+    const l = SKY[SKY.length - 1];
+    return [l[1], l[2]];
+  }
+  const durText = min => `${Math.floor(min / 60)}時間${pad(Math.round(min % 60))}分`;
+  function drawSolar(now) {
+    const cv = $('sky'), box = cv.getBoundingClientRect();
+    if (!box.width) return;
+    const dpr = window.devicePixelRatio || 1;
+    const W = Math.round(box.width * dpr), H = Math.round(box.height * dpr);
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    const g = cv.getContext('2d');
+    const P = solarPlace(), z = zoneNow(now, P.tz);
+    const secOfDay = z.h * 3600 + z.m * 60 + z.s;
+    const midnight = now.getTime() - secOfDay * 1000 - now.getMilliseconds();
+    // Altitude over the place's local day, every 2 minutes
+    const N = 720, alts = [];
+    for (let k = 0; k <= N; k++) alts.push(sunAlt(midnight + k * 120000, P.lat, P.lon));
+    const altNow = sunAlt(now.getTime(), P.lat, P.lon);
+    // Sunrise / sunset (upper limb + refraction: -0.833°)
+    let rise = null, set = null;
+    for (let k = 1; k <= N; k++) {
+      const a = alts[k - 1] + 0.833, b = alts[k] + 0.833;
+      if ((a < 0) !== (b < 0)) {
+        const min = (k - 1 + a / (a - b)) * 2;
+        if (b > a && rise == null) rise = min; else if (b < a) set = min;
+      }
+    }
+    const fmt = min => { const r = hm(Math.floor(min / 60) % 24, Math.floor(min % 60)); return r.t + (r.ap ? ' ' + r.ap : ''); };
+    $('sunrise').textContent = rise != null ? fmt(rise) : '—';
+    $('sunset').textContent = set != null ? fmt(set) : '—';
+    $('daylen').textContent = rise != null && set != null && set > rise ? durText(set - rise)
+      : alts.every(a => a > -0.833) ? '白夜（24時間）' : alts.every(a => a < -0.833) ? '極夜（0時間）' : '—';
+    $('solPlace').textContent = '📍 ' + P.name;
+
+    // Background
+    const [top, bottom] = night ? ['#000', '#000'] : skyAt(altNow);
+    const grad = g.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, top); grad.addColorStop(1, bottom);
+    g.fillStyle = grad; g.fillRect(0, 0, W, H);
+
+    // Curve geometry: horizon at 62% height, separate scales above / below it
+    const ink = night ? '255,59,48' : '255,255,255';
+    const padX = W * 0.05, hz = H * 0.62;
+    const maxA = Math.max(20, ...alts), minA = Math.min(-20, ...alts);
+    const upK = (hz - H * 0.36) / maxA, dnK = (H * 0.86 - hz) / -minA;
+    const X = k => padX + (W - 2 * padX) * k / N;
+    const Y = a => a >= 0 ? hz - a * upK : hz - a * dnK;
+    const path = () => { g.beginPath(); alts.forEach((a, k) => k ? g.lineTo(X(k), Y(a)) : g.moveTo(X(k), Y(a))); };
+
+    // Daylight part solid, night part faint and dashed
+    g.lineWidth = 2.2 * dpr; g.lineJoin = 'round';
+    g.save(); g.beginPath(); g.rect(0, 0, W, hz); g.clip();
+    path(); g.strokeStyle = `rgba(${ink},0.85)`; g.stroke(); g.restore();
+    g.save(); g.beginPath(); g.rect(0, hz, W, H - hz); g.clip();
+    g.setLineDash([2 * dpr, 6 * dpr]); path(); g.strokeStyle = `rgba(${ink},0.35)`; g.stroke(); g.restore();
+
+    // Horizon and hour marks
+    g.fillStyle = `rgba(${ink},0.22)`; g.fillRect(0, hz - 0.5 * dpr, W, 1 * dpr);
+    g.font = `500 ${12 * dpr}px Inter, sans-serif`; g.textAlign = 'center';
+    g.fillStyle = `rgba(${ink},0.45)`;
+    [0, 6, 12, 18, 24].forEach(hr => {
+      const x = X(hr * 30);
+      g.fillRect(x - 0.5 * dpr, hz - 4 * dpr, 1 * dpr, 8 * dpr);
+      g.fillText(String(hr), x, hz + 20 * dpr);
+    });
+
+    // The sun
+    const sx = X(secOfDay / 120), sy = Y(altNow), up = altNow > -0.833;
+    if (up) {
+      const glow = g.createRadialGradient(sx, sy, 0, sx, sy, 70 * dpr);
+      glow.addColorStop(0, night ? 'rgba(255,59,48,0.45)' : 'rgba(255,226,140,0.55)');
+      glow.addColorStop(1, 'rgba(255,226,140,0)');
+      g.fillStyle = glow; g.beginPath(); g.arc(sx, sy, 70 * dpr, 0, Math.PI * 2); g.fill();
+    }
+    g.beginPath(); g.arc(sx, sy, 10 * dpr, 0, Math.PI * 2);
+    if (up) { g.fillStyle = night ? '#ff3b30' : '#ffe08a'; g.fill(); }
+    else { g.lineWidth = 2 * dpr; g.strokeStyle = `rgba(${ink},0.6)`; g.setLineDash([]); g.stroke(); }
+  }
+  function renderSolar(now) {
+    const P = solarPlace(), z = zoneNow(now, P.tz), r = hm(z.h, z.m);
+    $('solTime').innerHTML = r.t + (r.ap ? `<small>${r.ap}</small>` : '');
+    $('solDate').textContent = formatDate(z);
+  }
+  new ResizeObserver(() => s.view === 'solar' && drawSolar(new Date()))
+    .observe(document.querySelector('[data-view=solar]'));
+
+  // ================= World clock =================
+  let worldCards = [];
+  function buildWorld() {
+    const box = $('world');
+    box.innerHTML = '';
+    worldCards = s.cities.map(cityBy).filter(Boolean).map(c => {
+      const el = document.createElement('div');
+      el.className = 'city';
+      let ticks = '';
+      for (let i = 0; i < 12; i++) {
+        const a = i * 30 * RAD;
+        ticks += `<line class="mtick" x1="${50 + 43 * Math.sin(a)}" y1="${50 - 43 * Math.cos(a)}" x2="${50 + 39 * Math.sin(a)}" y2="${50 - 39 * Math.cos(a)}"/>`;
+      }
+      el.innerHTML = `<svg viewBox="0 0 100 100"><circle class="mface" cx="50" cy="50" r="48"/>${ticks}
+        <line class="mhand h" x1="50" y1="50" x2="50" y2="27" stroke-width="5"/>
+        <line class="mhand m" x1="50" y1="50" x2="50" y2="13" stroke-width="3.4"/>
+        <line class="msec" x1="50" y1="58" x2="50" y2="9"/>
+        <circle class="mpin" cx="50" cy="50" r="2.8"/></svg>
+        <div class="cname">${c[0]}</div><div class="ctime"></div><div class="cdiff"></div>`;
+      box.appendChild(el);
+      return { el, tz: zoneOf(c[1]), h: el.querySelector('.h'), m: el.querySelector('.m'),
+        s: el.querySelector('.msec'), time: el.querySelector('.ctime'), diff: el.querySelector('.cdiff') };
+    });
+    document.querySelectorAll('.msec').forEach(e => e.style.display = s.sec ? '' : 'none');
+  }
+  function renderWorld(now) {
+    const l = zoneNow(now);
+    const lUTC = Date.UTC(l.y, l.mo - 1, l.d, l.h, l.m);
+    worldCards.forEach(c => {
+      const z = zoneNow(now, c.tz);
+      c.el.classList.toggle('day', z.h >= 6 && z.h < 18);
+      c.h.style.transform = `rotate(${(z.h % 12) * 30 + z.m * 0.5}deg)`;
+      c.m.style.transform = `rotate(${z.m * 6 + z.s * 0.1}deg)`;
+      c.s.style.transform = `rotate(${z.s * 6}deg)`;
+      const r = hm(z.h, z.m);
+      c.time.innerHTML = r.t + (r.ap ? `<small>${r.ap}</small>` : '');
+      const diffMin = Math.round((Date.UTC(z.y, z.mo - 1, z.d, z.h, z.m) - lUTC) / 60000);
+      const dayDiff = Math.round((Date.UTC(z.y, z.mo - 1, z.d) - Date.UTC(l.y, l.mo - 1, l.d)) / 86400000);
+      const day = dayDiff > 0 ? '明日' : dayDiff < 0 ? '昨日' : '今日';
+      const a = Math.abs(diffMin), sign = diffMin < 0 ? '−' : '+';
+      const off = diffMin === 0 ? '時差なし' : sign + Math.floor(a / 60) + '時間' + (a % 60 ? (a % 60) + '分' : '');
+      c.diff.textContent = `${day} ・ ${off}`;
+    });
+  }
+
+  // ================= Switching styles =================
+  const RENDER = { digital: renderDigital, analog: renderAnalog, floating: renderFloat, solar: renderSolar, world: renderWorld };
+  let dotsTimer = null;
+  function setView(id, showDots) {
+    s.view = id; save();
+    VIEW_IDS.forEach(v => document.body.classList.toggle('v-' + v, v === id));
+    document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.dataset.view === id));
+    document.querySelectorAll('.style').forEach(b => b.classList.toggle('on', b.dataset.id === id));
+    document.querySelectorAll('#panel [data-views]').forEach(e =>
+      e.classList.toggle('hidden', !e.dataset.views.split(',').includes(id)));
+    [...$('dots').children].forEach((d, i) => d.classList.toggle('on', VIEW_IDS[i] === id));
+    if (showDots) {
+      $('dots').classList.add('show');
+      clearTimeout(dotsTimer);
+      dotsTimer = setTimeout(() => $('dots').classList.remove('show'), 2000);
+    }
+    const now = new Date();
+    RENDER[id](now);
+    if (id === 'solar') drawSolar(now);
+  }
+  function step(dir) {
+    const i = VIEW_IDS.indexOf(s.view);
+    setView(VIEW_IDS[(i + dir + VIEW_IDS.length) % VIEW_IDS.length], true);
+  }
+  VIEWS.forEach(([id, label, icon]) => {
+    $('dots').appendChild(document.createElement('i'));
+    const b = document.createElement('button');
+    b.className = 'style'; b.dataset.id = id;
+    b.innerHTML = `<svg viewBox="0 0 40 28">${icon}</svg><small>${label}</small>`;
+    b.addEventListener('click', () => setView(id, true));
+    $('styles').appendChild(b);
+  });
+
+  // Swipe left / right on the clock (a short tap still opens settings)
+  let down = null, swiped = false;
+  $('stage').addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; swiped = false; });
+  $('stage').addEventListener('pointerup', e => {
+    if (!down) return;
+    const dx = e.clientX - down.x, dy = e.clientY - down.y;
+    down = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3) { swiped = true; step(dx < 0 ? 1 : -1); $('hint').style.opacity = 0; }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.target.closest && e.target.closest('input, select')) return;
+    if (e.key === 'ArrowRight') step(1);
+    if (e.key === 'ArrowLeft') step(-1);
+  });
+
+  // ================= Clock loop =================
+  let timer = null, lastMin = -1;
+  function tick() {
+    const now = new Date();
+    RENDER[s.view](now);
     if (now.getMinutes() !== lastMin) { lastMin = now.getMinutes(); applyStyle(now); shift(now); }
     clearTimeout(timer);
     timer = setTimeout(tick, 1000 - now.getMilliseconds() + 5);
   }
 
-  // Burn-in protection: drift the clock a few pixels every minute
+  // Burn-in protection: drift the clocks a few pixels every minute
   function shift(now) {
-    if (!s.drift) { $('clock').style.transform = ''; return; }
     const m = now.getMinutes();
-    const x = Math.round(Math.sin(m * 0.7) * 14);
-    const y = Math.round(Math.cos(m * 0.5) * 10);
-    $('clock').style.transform = `translate(${x}px, ${y}px)`;
+    const t = s.drift ? `translate(${Math.round(Math.sin(m * 0.7) * 14)}px, ${Math.round(Math.cos(m * 0.5) * 10)}px)` : '';
+    document.querySelectorAll('.drift').forEach(e => e.style.transform = t);
   }
+
+  const orient = () => document.body.classList.toggle('portrait', innerHeight > innerWidth);
+  addEventListener('resize', orient); orient();
 
   // --- Keep the screen awake ---
   let lock = null;
@@ -445,14 +1051,14 @@
     } catch (e) { lock = null; }
     updateStatus();
   }
-  function updateStatus() {
-    $('status').textContent = !('wakeLock' in navigator)
+  function updateStatus(msg) {
+    $('status').textContent = (msg ? msg + '\n' : '') + (!('wakeLock' in navigator)
       ? '画面スリープ防止：このブラウザでは使えません。iPadの「自動ロック」を「なし」にしてください。'
-      : lock ? '画面スリープ防止：有効' : '画面スリープ防止：画面をタップすると有効になります';
+      : lock ? '画面スリープ防止：有効' : '画面スリープ防止：画面をタップすると有効になります');
     $('version').textContent = 'バージョン v' + VERSION;
   }
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') { keepAwake(); checkUpdate(); }
+    if (document.visibilityState === 'visible') { keepAwake(); checkUpdate(); tick(); }
   });
 
   // --- Auto update: fetch the page bypassing cache, reload if VERSION changed ---
@@ -480,19 +1086,59 @@
     setTimeout(() => location.replace(location.pathname + '?v=' + encodeURIComponent(latest) + '-' + Date.now()), 800);
   });
 
-  // --- Settings panel ---
-  const bind = (id, key, prop = 'checked') => {
+  // ================= Settings panel =================
+  const refresh = () => { save(); applyStyle(new Date()); tick(); };
+  const bind = (id, key, prop = 'checked', cast = v => v) => {
     const el = $(id);
     el[prop] = s[key];
-    el.addEventListener('input', () => { s[key] = el[prop]; save(); applyStyle(new Date()); tick(); });
+    el.addEventListener('input', () => { s[key] = cast(el[prop]); refresh(); });
   };
   bind('o24', 'h24'); bind('oSec', 'sec'); bind('oBlink', 'blink'); bind('oDate', 'date');
   bind('oWeight', 'weight', 'value'); bind('oNight', 'night');
-  bind('oDateStyle', 'dateStyle', 'value'); bind('oYear', 'year');
+  bind('oDateStyle', 'dateStyle', 'value'); bind('oYear', 'year'); bind('oNums', 'nums');
   bind('oDrift', 'drift'); $('oDrift').addEventListener('input', () => shift(new Date()));
   bind('oNightFrom', 'nightFrom', 'value'); bind('oNightTo', 'nightTo', 'value');
   const br = $('oBright'); br.value = s.bright;
   br.addEventListener('input', () => { s.bright = +br.value; save(); applyStyle(new Date()); });
+
+  THEMES.forEach(([name], i) => $('oTheme').add(new Option(name, i)));
+  bind('oTheme', 'theme', 'value', Number);
+
+  // Solar place
+  function fillPlaces() {
+    const sel = $('oPlace');
+    sel.innerHTML = '';
+    if (s.hereLat != null) sel.add(new Option('📍 現在地', 'here'));
+    CITIES.forEach(c => sel.add(new Option(c[0], c[1])));
+    sel.value = s.place === 'here' && s.hereLat == null ? CITIES[0][1] : s.place;
+  }
+  fillPlaces();
+  $('oPlace').addEventListener('input', () => { s.place = $('oPlace').value; refresh(); });
+  $('locate').addEventListener('click', () => {
+    if (!navigator.geolocation) return updateStatus('このブラウザでは現在地を使えません。');
+    $('locate').textContent = '📍 取得中…';
+    navigator.geolocation.getCurrentPosition(p => {
+      s.hereLat = +p.coords.latitude.toFixed(2); s.hereLon = +p.coords.longitude.toFixed(2); s.place = 'here';
+      fillPlaces(); refresh(); $('locate').textContent = '📍 現在地を使う';
+    }, () => { updateStatus('現在地を取得できませんでした。'); $('locate').textContent = '📍 現在地を使う'; },
+    { timeout: 15000, maximumAge: 86400000 });
+  });
+
+  // World clock cities: 4 slots, each can be empty
+  for (let i = 0; i < 4; i++) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = `<label>都市 ${i + 1}</label>`;
+    const sel = document.createElement('select');
+    sel.add(new Option('（なし）', ''));
+    CITIES.forEach(c => sel.add(new Option(c[0], c[1])));
+    sel.value = s.cities[i] || '';
+    sel.addEventListener('input', () => {
+      const list = s.cities.slice(); list[i] = sel.value; s.cities = list;
+      save(); buildWorld(); renderWorld(new Date());
+    });
+    row.appendChild(sel); $('citySlots').appendChild(row);
+  }
 
   // A row of color swatches + free picker bound to s[key]; returns a function that re-syncs the selection
   function buildSwatches(boxId, key, groups) {
@@ -524,6 +1170,7 @@
   }
   const syncFg = buildSwatches('swatches', 'color', COLORS);
   const syncBg = buildSwatches('bgSwatches', 'bg', BGS);
+  buildSwatches('accentSwatches', 'accent', [ACCENTS]);
 
   // --- Random color combo with enough contrast to read the time ---
   const hsl2hex = (h, s, l) => {
@@ -574,6 +1221,7 @@
 
   $('stage').addEventListener('click', () => {
     keepAwake();
+    if (swiped) { swiped = false; return; }
     setPanel($('panel').classList.contains('hidden'));
     $('hint').style.opacity = 0;
   });
@@ -583,10 +1231,11 @@
     $('panel').classList.toggle('hidden', !open);
     document.body.classList.toggle('panel-open', open);
   }
-  setTimeout(() => { $('hint').style.opacity = 0; }, 4000);
+  setTimeout(() => { $('hint').style.opacity = 0; }, 5000);
 
+  buildWorld();
   const now = new Date();
-  applyStyle(now); shift(now); tick(); keepAwake();
+  applyStyle(now); setView(s.view, true); shift(now); tick(); keepAwake();
 })();
 </script>
 </body>
